@@ -1,0 +1,70 @@
+{
+  "name": "Video Planning with History",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "50be630f-9300-44bc-a902-423f61db3221",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{json: {\n  history: [{topic: 'Fold a paper bookmark'}],\n  briefs: [\n    {topic: ' fold a paper bookmark ', audience: 'Readers', outcome: 'Mark a page', shots: ['Fold the strip', 'Place it on a page']},\n    {topic: 'Organize a desk tray', audience: 'Students', outcome: 'Find a pencil quickly', shots: ['Empty the tray', 'Group similar items', 'Show the result']},\n    {topic: 'Pack a reusable bag', audience: 'Shoppers', outcome: 'Make room for a book', shots: ['Lay out the bag', 'Put the book inside']},\n  ],\n}}];"
+      },
+      "id": "50be630f-9300-44bc-a902-423f61db3222",
+      "name": "Load Sample Briefs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const topicKey = topic => typeof topic === 'string' ? topic.normalize('NFKC').trim().replace(/\\s+/g, ' ').toLowerCase() : '';\n\nreturn $input.all().map(({json: input}) => {\n  if (!Array.isArray(input.history) || !Array.isArray(input.briefs)) {\n    throw new Error('Expected a history array and a briefs array.');\n  }\n  const seen = new Set(input.history.map(record => topicKey(record.topic)));\n  const planned = [];\n  const skipped = [];\n\n  for (const brief of input.briefs) {\n    const key = topicKey(brief.topic);\n    if (!key || typeof brief.audience !== 'string' || !brief.audience.trim()\n        || typeof brief.outcome !== 'string' || !brief.outcome.trim()\n        || !Array.isArray(brief.shots) || brief.shots.length < 2\n        || brief.shots.some(shot => typeof shot !== 'string' || !shot.trim())) {\n      throw new Error('A brief needs a topic, audience, outcome and at least two shots.');\n    }\n    const topic = brief.topic.trim();\n    if (seen.has(key)) {\n      skipped.push({topic, reason: 'duplicate_topic'});\n      continue;\n    }\n    planned.push({\n      topic,\n      audience: brief.audience.trim(),\n      outcome: brief.outcome.trim(),\n      shots: brief.shots.map((action, index) => ({order: index + 1, action: action.trim()})),\n      status: 'planned',\n    });\n    seen.add(key);\n  }\n  return {json: {planned, skipped}};\n});"
+      },
+      "id": "50be630f-9300-44bc-a902-423f61db3223",
+      "name": "Prepare Production Records",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Load Sample Briefs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Sample Briefs": {
+      "main": [
+        [
+          {
+            "node": "Prepare Production Records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
